@@ -4,7 +4,7 @@ vibversion: 1.1.0
 
 stages:
 - id: build
-  base: ghcr.io/vanilla-os/gnome:latest # Optionally, Replace this image URL with a different one i.e. gnome-nvidia:latest, etc
+  base: ghcr.io/vanilla-os/core # Optionally, Replace this image URL with a different one i.e. gnome-nvidia:latest, etc
   addincludes: true
   singlelayer: false
   labels:
@@ -19,21 +19,106 @@ stages:
   runs:
     commands:
       - echo 'APT::Install-Recommends "1";' > /etc/apt/apt.conf.d/01norecommends
+      # Repo of duxshell desktop
+      - curl -fsSL https://download.opensuse.org/repositories/home:duxlabs-dev:dux-repo/Debian_Testing/Release.key |  gpg --dearmor -o /etc/apt/keyrings/home-duxlabs-dev-dux-repo.gpg
+      - echo "deb [signed-by=/etc/apt/keyrings/home-duxlabs-dev-dux-repo.gpg] https://download.opensuse.org/repositories/home:/duxlabs-dev:/dux-repo/Debian_Testing/ /" | tee /etc/apt/sources.list.d/home-duxlabs-dev-dux-repo.list
+      - curl -fsSL https://download.opensuse.org/repositories/home:/duxlabs-dev:/dms-git/Debian_Testing/Release.key |  gpg --dearmor -o /etc/apt/keyrings/home-duxlabs-dev-dms-git.gpg
+      - echo "deb [signed-by=/etc/apt/keyrings/home-duxlabs-dev-dms-git.gpg] https://download.opensuse.org/repositories/home:/duxlabs-dev:/dms-git/Debian_Testing/ /" | tee /etc/apt/sources.list.d/home-duxlabs-dev-dms-git.list
+
 
   modules:
   - name: init-setup
     type: shell
     commands:
-    - lpkg --unlock
     - apt-get update
 
+  - name: vanilla-first-setup
+    type: shell
+    sources:
+      - type: file
+        url: https://github.com/Vanilla-OS/first-setup/releases/download/v3.4.2/vanilla-first-setup.deb
+        checksum: 6075e56e482d710b5c5401aacb6def03ced9e757bbe6378d9e556f6d6972af6a
+    commands:
+      - apt-get install -y /sources/vanilla-first-setup/vanilla-first-setup/vanilla-first-setup.deb
+      - mkdir -p /etc/systemd/system/local-fs.target.wants/
+      - ln -s /usr/lib/systemd/system/clear-first-setup-steps.service /etc/systemd/system/local-fs.target.wants/
+  
   # Put your custom actions below this comment
 
-  - name: example-packages # Sample module using the built-in Apt module to install packages
+  - name: install-libreoffice
     type: apt
     sources:
       - packages:
-        - vim
+            -  libreoffice
+            -  libreoffice-base
+            -  libreoffice-calc
+            -  libreoffice-common
+            -  libreoffice-core
+            -  libreoffice-draw
+            -  libreoffice-gnome
+            -  libreoffice-gtk3
+            -  libreoffice-impress
+            -  libreoffice-math
+            -  libreoffice-style-elementary
+            -  libreoffice-wiki-publisher
+            -  libreoffice-writer
+
+  - name: install-base-terminal
+    type: apt
+    sources:
+      - packages:
+            - kitty
+            - neovim
+            - btop
+            - htop
+            - lazygit
+            - git
+            - podman
+            - podman-compose
+            - python3
+            - distrobox
+
+  - name: install-virtmanager
+    type: apt
+    sources:
+      - packages:
+            - virt-manager
+            - qemu-system-common
+
+  - name: install-base-app-gui
+    type: apt
+    sources:
+      - packages:
+            - calibre
+
+
+  - name: install-utility
+    type: apt
+    sources:
+      - packages:
+            - wl-clipboard
+
+  - name: install-desktop
+    type: apt
+    sources:
+      - packages:
+            - quickshell
+            - cava
+            - niri
+            - dms-git
+            - dux-greeter-git
+            - dux-search
+            - dux-calendar
+            - dux-files
+
+  - name: install-installer
+    type: apt
+    sources:
+      - packages:
+            - linux-image-amd64
+            - vanilla-first-setup
+
+
 
   - name: example-commands # Sample module demonstrating the Shell module with custom commands
     type: shell
@@ -57,6 +142,21 @@ stages:
   - name: cleanup
     type: shell
     commands:
+    - xdg-mime default dev.duxlabs.files.desktop inode/directory # Per rendere dfile come principale
+    - systemctl --user enable --now dcal # Per avviare all'avvio dcal
     - apt-get autoremove -y
     - apt-get clean
-    - lpkg --lock
+
+finalize:
+  - name: genimage stage1
+    type: genimage
+    config: $PROJROOT/genimg/stage1.conf
+    rootpath: $FSROOT
+    inputpath: $PROJROOT/genimg/build
+    outputpath: $PROJROOT/genimg/stage2
+  - name: genimage stage2
+    type: genimage
+    config: $PROJROOT/genimg/stage2.conf
+    rootpath: $PROJROOT/genimg/stage2
+    inputpath: $PROJROOT/genimg/build
+    outputpath: $PROJROOT/genimg/build
